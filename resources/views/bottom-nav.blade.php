@@ -8,6 +8,9 @@
     'moreGridColumns' => null,
     'moreListColumns' => null,
     'moreLayout' => 'grid',
+    'bottomNavColorMode' => 'auto',
+    'bottomNavLightColors' => [],
+    'bottomNavDarkColors' => [],
 ])
 
 @php
@@ -51,6 +54,39 @@
 
     $gridColumnStyleVars = $buildColumnStyleVars($moreGridColumns ?? $moreColumns, 3);
     $listColumnStyleVars = $buildColumnStyleVars($moreListColumns ?? $moreColumns, 1);
+
+    $buildNavColorStyleVars = static function (array $light, array $dark): string {
+        $map = [
+            'background' => 'bg',
+            'border' => 'border',
+            'text' => 'text',
+            'active' => 'active',
+        ];
+        $vars = [];
+
+        foreach ($map as $key => $cssSuffix) {
+            if (isset($light[$key]) && is_string($light[$key]) && ($value = trim($light[$key])) !== '' && preg_match('/[;{}<>]/', $value) !== 1) {
+                $vars[] = "--fm-nav-{$cssSuffix}: {$value}";
+            }
+
+            if (isset($dark[$key]) && is_string($dark[$key]) && ($value = trim($dark[$key])) !== '' && preg_match('/[;{}<>]/', $value) !== 1) {
+                $vars[] = "--fm-nav-dark-{$cssSuffix}: {$value}";
+            }
+        }
+
+        return $vars !== [] ? implode('; ', $vars) . ';' : '';
+    };
+
+    $bottomNavColorStyleVars = $buildNavColorStyleVars(
+        is_array($bottomNavLightColors) ? $bottomNavLightColors : [],
+        is_array($bottomNavDarkColors) ? $bottomNavDarkColors : [],
+    );
+
+    $resolvedBottomNavColorMode = match (strtolower(trim((string) $bottomNavColorMode))) {
+        'dark' => 'dark',
+        'light' => 'light',
+        default => 'auto',
+    };
 
     $isTabActive = static function (array $item): bool {
         if (array_key_exists('active', $item)) {
@@ -101,10 +137,10 @@
             left: 0;
             right: 0;
             z-index: 25;
-            background: rgba(255, 255, 255, 0.96);
+            background: var(--fm-nav-bg, var(--color-white, #ffffff));
             backdrop-filter: blur(12px);
             -webkit-backdrop-filter: blur(12px);
-            border-top: 1px solid #e5e7eb;
+            border-top: 1px solid var(--fm-nav-border, var(--gray-200, #e5e7eb));
             padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
@@ -113,8 +149,8 @@
         }
 
         .dark .fm-bottom-bar {
-            background: rgba(24, 24, 27, 0.94);
-            border-top-color: rgba(255, 255, 255, 0.1);
+            background: var(--fm-nav-dark-bg, var(--gray-900, #18181b));
+            border-top-color: var(--fm-nav-dark-border, rgba(255, 255, 255, 0.1));
             box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.35);
         }
 
@@ -129,7 +165,7 @@
             border-radius: 10px;
             font-size: 11px;
             font-weight: 500;
-            color: #6b7280;
+            color: var(--fm-nav-text, var(--gray-500, #6b7280));
             text-decoration: none;
             background: transparent;
             border: none;
@@ -146,16 +182,47 @@
         }
 
         .dark .fm-bottom-tab {
-            color: #a1a1aa;
+            color: var(--fm-nav-dark-text, var(--gray-400, #a1a1aa));
         }
 
         .fm-bottom-tab.is-active {
-            color: #d97706;
+            color: var(--fm-nav-active, var(--primary-600, #d97706));
             font-weight: 600;
         }
 
         .dark .fm-bottom-tab.is-active {
-            color: #fbbf24;
+            color: var(--fm-nav-dark-active, var(--primary-400, #fbbf24));
+        }
+
+        .fm-bottom-bar.fm-theme-dark {
+            background: var(--fm-nav-dark-bg, var(--gray-900, #18181b));
+            border-top-color: var(--fm-nav-dark-border, rgba(255, 255, 255, 0.1));
+            box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.35);
+        }
+
+        .fm-bottom-bar.fm-theme-dark .fm-bottom-tab {
+            color: var(--fm-nav-dark-text, var(--gray-400, #a1a1aa));
+        }
+
+        .fm-bottom-bar.fm-theme-dark .fm-bottom-tab.is-active {
+            color: var(--fm-nav-dark-active, var(--primary-400, #fbbf24));
+        }
+
+        .fm-bottom-bar.fm-theme-light,
+        .dark .fm-bottom-bar.fm-theme-light {
+            background: var(--fm-nav-bg, var(--color-white, #ffffff));
+            border-top-color: var(--fm-nav-border, var(--gray-200, #e5e7eb));
+            box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.04);
+        }
+
+        .fm-bottom-bar.fm-theme-light .fm-bottom-tab,
+        .dark .fm-bottom-bar.fm-theme-light .fm-bottom-tab {
+            color: var(--fm-nav-text, var(--gray-500, #6b7280));
+        }
+
+        .fm-bottom-bar.fm-theme-light .fm-bottom-tab.is-active,
+        .dark .fm-bottom-bar.fm-theme-light .fm-bottom-tab.is-active {
+            color: var(--fm-nav-active, var(--primary-600, #d97706));
         }
 
         .fm-bottom-tab svg {
@@ -289,13 +356,13 @@
 
         .fm-layout-switch-btn.is-active {
             background: #ffffff;
-            color: #d97706;
+            color: var(--primary-600, #d97706);
             box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
         }
 
         .dark .fm-layout-switch-btn.is-active {
-            background: #18181b;
-            color: #fbbf24;
+            background: var(--gray-900, #18181b);
+            color: var(--primary-400, #fbbf24);
             box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
         }
 
@@ -388,15 +455,15 @@
         }
 
         .fm-sheet-tile.is-active .fm-sheet-tile-icon {
-            border-color: #d97706;
-            background: #fffbeb;
-            color: #d97706;
+            border-color: var(--primary-600, #d97706);
+            background: var(--primary-50, #fffbeb);
+            color: var(--primary-600, #d97706);
         }
 
         .dark .fm-sheet-tile.is-active .fm-sheet-tile-icon {
-            border-color: #f59e0b;
-            background: rgba(245, 158, 11, 0.15);
-            color: #fbbf24;
+            border-color: var(--primary-500, #f59e0b);
+            background: color-mix(in srgb, var(--primary-500, #f59e0b) 15%, transparent);
+            color: var(--primary-400, #fbbf24);
         }
 
         .fm-sheet-tile-icon svg {
@@ -443,15 +510,15 @@
         }
 
         .fm-sheet-list-item.is-active {
-            background: #fffbeb;
-            border-color: #fde68a;
-            color: #b45309;
+            background: var(--primary-50, #fffbeb);
+            border-color: var(--primary-200, #fde68a);
+            color: var(--primary-700, #b45309);
         }
 
         .dark .fm-sheet-list-item.is-active {
-            background: rgba(245, 158, 11, 0.15);
-            border-color: rgba(245, 158, 11, 0.35);
-            color: #fbbf24;
+            background: color-mix(in srgb, var(--primary-500, #f59e0b) 15%, transparent);
+            border-color: color-mix(in srgb, var(--primary-500, #f59e0b) 35%, transparent);
+            color: var(--primary-400, #fbbf24);
         }
 
         .fm-sheet-list-icon {
@@ -474,15 +541,15 @@
         }
 
         .fm-sheet-list-item.is-active .fm-sheet-list-icon {
-            border-color: #f59e0b;
-            background: #fef3c7;
-            color: #d97706;
+            border-color: var(--primary-500, #f59e0b);
+            background: var(--primary-100, #fef3c7);
+            color: var(--primary-600, #d97706);
         }
 
         .dark .fm-sheet-list-item.is-active .fm-sheet-list-icon {
-            border-color: #f59e0b;
-            background: rgba(245, 158, 11, 0.2);
-            color: #fbbf24;
+            border-color: var(--primary-500, #f59e0b);
+            background: color-mix(in srgb, var(--primary-500, #f59e0b) 20%, transparent);
+            color: var(--primary-400, #fbbf24);
         }
 
         .fm-sheet-list-icon svg {
@@ -513,11 +580,11 @@
         }
 
         .fm-sheet-list-item.is-active .fm-sheet-list-chevron {
-            color: #d97706;
+            color: var(--primary-600, #d97706);
         }
 
         .dark .fm-sheet-list-item.is-active .fm-sheet-list-chevron {
-            color: #fbbf24;
+            color: var(--primary-400, #fbbf24);
         }
 
         .fm-sheet-footer {
@@ -635,7 +702,17 @@
         class="fm-mobile-nav-root"
     >
         {{-- Fixed Bottom Navigation Bar --}}
-        <nav aria-label="Mobile Bottom Navigation" class="fm-bottom-bar">
+        <nav
+            aria-label="Mobile Bottom Navigation"
+            @class([
+                'fm-bottom-bar',
+                'fm-theme-dark' => $resolvedBottomNavColorMode === 'dark',
+                'fm-theme-light' => $resolvedBottomNavColorMode === 'light',
+            ])
+            @if ($bottomNavColorStyleVars !== '')
+                style="{{ $bottomNavColorStyleVars }}"
+            @endif
+        >
             @foreach ($bottomTabs as $tab)
                 <a
                     href="{{ $tab['url'] }}"

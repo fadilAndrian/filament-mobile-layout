@@ -5,6 +5,7 @@ namespace FadilAndrian\FilamentMobileLayout;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
+use Filament\Actions\BulkActionGroup;
 use Filament\Support\Facades\FilamentView;
 use Filament\Tables\Columns\Column;
 use Filament\Tables\Columns\TextColumn;
@@ -32,6 +33,18 @@ class FilamentMobileLayoutServiceProvider extends ServiceProvider
     protected static ?WeakMap $processedActionTables = null;
 
     /**
+     * @var WeakMap<Table, bool> | null
+     */
+    protected static ?WeakMap $processedBulkActionTables = null;
+
+    /**
+     * @var WeakMap<Table, array<int, Action>> | null
+     */
+    protected static ?WeakMap $mobileBulkActions = null;
+
+    protected static ?Table $lastPreparedTable = null;
+
+    /**
      * @var WeakMap<Column, string> | null
      */
     protected static ?WeakMap $columnSlots = null;
@@ -53,6 +66,7 @@ class FilamentMobileLayoutServiceProvider extends ServiceProvider
 
         $this->registerTableMacros();
         $this->registerMobileActionOverflowHook();
+        $this->registerMobileBulkActionsHook();
     }
 
     protected function registerTableMacros(): void
@@ -149,6 +163,37 @@ class FilamentMobileLayoutServiceProvider extends ServiceProvider
         );
     }
 
+    protected function registerMobileBulkActionsHook(): void
+    {
+        if (! defined(TablesRenderHook::class . '::SELECTION_INDICATOR_ACTIONS_AFTER')) {
+            return;
+        }
+
+        FilamentView::registerRenderHook(
+            constant(TablesRenderHook::class . '::SELECTION_INDICATOR_ACTIONS_AFTER'),
+            function (): string | \Illuminate\Contracts\View\View {
+                $table = static::$lastPreparedTable;
+
+                if ($table === null || ! static::isTableCompactOnMobile($table)) {
+                    return '';
+                }
+
+                $actions = array_values(array_filter(
+                    static::getMobileBulkActions($table),
+                    static fn (Action $action): bool => $action->isVisible(),
+                ));
+
+                if ($actions === []) {
+                    return '';
+                }
+
+                return view('filament-mobile-layout::mobile-bulk-actions', [
+                    'actions' => $actions,
+                ]);
+            },
+        );
+    }
+
     public static function setColumnMobileSlot(Column $column, string $slot): void
     {
         static::$columnSlots ??= new WeakMap;
@@ -173,6 +218,8 @@ class FilamentMobileLayoutServiceProvider extends ServiceProvider
 
     public static function prepareCompactMobileTable(Table $table): void
     {
+        static::$lastPreparedTable = $table;
+
         if (! static::isTableCompactOnMobile($table)) {
             return;
         }
@@ -187,6 +234,118 @@ class FilamentMobileLayoutServiceProvider extends ServiceProvider
 
         static::assignDefaultMobileSlots($table);
         static::groupOverflowRecordActionsForMobile($table);
+        static::prepareMobileBulkActions($table);
+    }
+
+    public static function prepareMobileBulkActions(Table $table): void
+    {
+        if (! static::isTableCompactOnMobile($table)) {
+            return;
+        }
+
+        static::$processedBulkActionTables ??= new WeakMap;
+
+        if (static::$processedBulkActionTables[$table] ?? false) {
+            return;
+        }
+
+        static::$processedBulkActionTables[$table] = true;
+
+        if (! method_exists($table, 'getToolbarActions')) {
+            return;
+        }
+
+        $toolbarActions = $table->getToolbarActions();
+
+        if ($toolbarActions === []) {
+            return;
+        }
+
+        static::$mobileBulkActions ??= new WeakMap;
+
+        $clonedBulkActions = [];
+
+        foreach ($toolbarActions as $action) {
+            if ($action instanceof BulkActionGroup) {
+                foreach (static::flattenActionGroup($action) as $groupedAction) {
+                    if ($groupedAction->isBulk()) {
+                        $clonedBulkActions[] = static::cloneActionForMobileBulkPanel($groupedAction, $table);
+                    }
+                }
+
+                if (method_exists($action, 'extraDropdownAttributes')) {
+                    $action->extraDropdownAttributes(['class' => 'fm-mobile-desktop-bulk-action'], merge: true);
+                }
+
+                $action->extraAttributes(['class' => 'fm-mobile-desktop-bulk-action'], merge: true);
+
+                continue;
+            }
+
+            if ($action instanceof ActionGroup) {
+                $groupedBulkActions = array_filter(
+                    static::flattenActionGroup($action),
+                    static fn (Action $groupedAction): bool => $groupedAction->isBulk(),
+                );
+
+                if ($groupedBulkActions === []) {
+                    continue;
+                }
+
+                foreach ($groupedBulkActions as $groupedAction) {
+                    $clonedBulkActions[] = static::cloneActionForMobileBulkPanel($groupedAction, $table);
+                }
+
+                if (! method_exists($action, 'hasNonBulkAction') || ! $action->hasNonBulkAction()) {
+                    if (method_exists($action, 'extraDropdownAttributes')) {
+                        $action->extraDropdownAttributes(['class' => 'fm-mobile-desktop-bulk-action'], merge: true);
+                    }
+
+                    $action->extraAttributes(['class' => 'fm-mobile-desktop-bulk-action'], merge: true);
+                }
+
+                continue;
+            }
+
+            if ($action->isBulk()) {
+                $clonedBulkActions[] = static::cloneActionForMobileBulkPanel($action, $table);
+                $action->extraAttributes(['class' => 'fm-mobile-desktop-bulk-action'], merge: true);
+            }
+        }
+
+        static::$mobileBulkActions[$table] = $clonedBulkActions;
+    }
+
+    /**
+     * @return array<int, Action>
+     */
+    public static function getMobileBulkActions(Table $table): array
+    {
+        return static::$mobileBulkActions[$table] ?? [];
+    }
+
+    protected static function cloneActionForMobileBulkPanel(Action $action, Table $table): Action
+    {
+        $classes = ['fm-mobile-bulk-btn'];
+        $color = method_exists($action, 'getColor') ? $action->getColor() : null;
+
+        if ($color === 'danger') {
+            $classes[] = 'fm-mobile-bulk-btn-danger';
+        }
+
+        $clone = $action
+            ->getClone()
+            ->group(null)
+            ->table($table);
+
+        if (method_exists($clone, 'livewire')) {
+            $clone->livewire($table->getLivewire());
+        }
+
+        return $clone
+            ->defaultView(Action::BUTTON_VIEW)
+            ->button()
+            ->extraAttributes(['class' => implode(' ', $classes)], merge: true);
     }
 
     public static function assignDefaultMobileSlots(Table $table): void

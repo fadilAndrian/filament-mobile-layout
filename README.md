@@ -81,12 +81,53 @@ MobileLayoutPlugin::make()
     ->moreSheetColumns(3)           // e.g. 4 or ['default' => 2, 'sm' => 4]
     ->withoutMoreLayoutToggle()     // Hide the Grid/List switch button in the More header
 
+    // Force navbar theme mode ('auto', 'light', 'dark') — follows Filament theme by default
+    ->bottomNavColors('dark')       // or 'light' / 'auto'
+    ->topbarColors('dark')          // or 'light' / 'auto'
+
+    // Or override individual colors per mode (chainable with mode above)
+    ->bottomNavColors(
+        light: [
+            'background' => '#ffffff',
+            'border' => '#e5e7eb',
+            'text' => '#6b7280',
+            'active' => '#d97706',
+        ],
+        dark: [
+            'background' => '#18181b',
+            'border' => 'rgba(255, 255, 255, 0.1)',
+            'text' => '#a1a1aa',
+            'active' => '#fbbf24',
+        ],
+    )
+    ->topbarColors(
+        light: [
+            'background' => '#ffffff',
+            'border' => '#e5e7eb',
+            'text' => '#111827',
+        ],
+        dark: [
+            'background' => '#18181b',
+            'border' => 'rgba(255, 255, 255, 0.1)',
+            'text' => '#f9fafb',
+        ],
+    )
+
     // Visibility & layout toggles
     ->withoutBottomNav()            // Disable bottom navigation bar & More sheet
     ->withoutCompactTables()        // Disable global auto-compact mobile tables
     ->hideMobileSidebarToggle(false)// Keep Filament's mobile sidebar toggle visible
     ->withoutProfileInMore()        // Hide Profile tile from the More sheet
     ->withoutLogoutInMore()         // Hide Log Out button from the More sheet
+
+    // Mobile topbar & breadcrumb options (< 1024px)
+    ->hideMobileTopbarUserMenu()    // Hide top-right user menu button (default: true when bottom nav is enabled)
+    ->showMobileTopbarLogo()        // Show app logo/brand in top-left corner (default: true)
+    ->hideMobileBreadcrumbs()       // Hide page breadcrumbs below 1024px (default: true)
+    ->compactMobileSearch()         // Collapse topbar search into an icon button that expands as a full topbar overlay (default: true)
+    ->showMobileTopbarDate()        // Show today's date left of topbar search (default: false)
+    ->mobileTopbarDateFormat('D, d M Y') // Carbon translatedFormat() pattern
+    ->mobileTopbarDateLocale('id')  // Locale for date names (default: app()->getLocale())
 ```
 
 ### Optional Card Header Slots
@@ -128,7 +169,8 @@ $table->columns([
    - **Automatic mobile card header & action overflow (`prepareCompactMobileTable()`):** When a table uses `compactOnMobile()`:
      - If no column explicitly sets `mobileTitle()` / `mobileSubtitle()` (and the table does not use `Split`/`Stack` columns layout), the first 2 mobile-visible non-badge `TextColumn`s are automatically assigned `.fm-slot-title` and `.fm-slot-subtitle` so every table shares the clean card header layout.
      - Remaining visible columns render in a 2-column label-value grid, with bulk selection checkboxes in the top-left, the top 2 direct record actions styled as side-by-side full-width buttons at the bottom (supporting both `->button()` and standard table link actions), and 3rd+ actions (including actions inside a desktop `ActionGroup`, skipping `BulkAction`) grouped into a top-right mobile `ActionGroup` (`.fm-mobile-more-action`), while desktop (`>= 1024px`) preserves original actions and `.fm-mobile-desktop-group` triggers unchanged.
-     - When `mobileBadge()` is used, the badge stays anchored in the top-right header when there is no More action (`<= 2` actions), and automatically falls back into its natural 2-column body grid order (with its column label) when `.fm-mobile-more-action` is present so the two never collide.
+     - Bulk actions inside `BulkActionGroup` / `toolbarActions()` are automatically flattened into a mobile stacked card panel (`.fm-mobile-bulk-actions`) inside `.fi-ta-selection-indicator` below `1024px` (with full-width outlined buttons, soft-red styling for `danger` actions, and a stronger border on selected cards), while desktop (`>= 1024px`) keeps the standard dropdown trigger (`.fm-mobile-desktop-bulk-action`).
+     - When `mobileBadge()` is used, the badge stays anchored in the top-right header — positioned neatly beside `.fm-mobile-more-action` when overflow actions are present — using a compact card typography scale (`14px` title, `12.5px` subtitle, `11px` labels, `13px` values, `11px` badge) so headers stay balanced on small screens.
    - **Filament v4.0–v4.6 / v5.0–v5.1 compatibility:** On versions prior to native `Table::stackedOnMobile()` (`v4.7+` / `v5.2+`), `compactOnMobile()` skips calling `stackedOnMobile()` and the service provider registers a `Column::configureUsing()` hook to populate `data-fm-label` attributes so mobile cards still display field labels via CSS `[data-fm-label]::before`.
 
 2. **Plugin Registration & Boot (`FadilAndrian\FilamentMobileLayout\MobileLayoutPlugin`)**
@@ -155,6 +197,15 @@ $table->columns([
 | `withoutProfileInMore()` | `bool $condition = true` | `false` | Excludes the auto-appended Profile item from the "More" sheet. |
 | `withoutLogoutInMore()` | `bool $condition = true` | `false` | Hides the Log Out form button from the "More" sheet footer. |
 | `withoutMoreLayoutToggle()` | `bool $condition = true` | `false` | Hides the user Grid/List layout toggle switch in the "More" sheet header and locks the configured layout. |
+| `bottomNavColors()` | `string \| array \| Closure $light = [], array \| Closure $dark = []` | `'auto'` | Accepts `'auto'`, `'light'`, or `'dark'` shorthand to force a navbar theme, or light/dark arrays (`background`, `border`, `text`, `active`) to override default Filament-synced colors. |
+| `topbarColors()` | `string \| array \| Closure $light = [], array \| Closure $dark = []` | `'auto'` | Accepts `'auto'`, `'light'`, or `'dark'` shorthand to force the mobile topbar theme below `1024px`, or light/dark arrays (`background`, `border`, `text`). |
+| `hideMobileTopbarUserMenu()` | `bool $condition = true` | `true` | Hides the top-right user menu avatar button below `1024px` (automatically kept visible when `withoutBottomNav()` is enabled). |
+| `showMobileTopbarLogo()` | `bool $condition = true` | `true` | Displays the app brand logo/name on the left of the topbar below `1024px` (preserving dark-mode logo switching). |
+| `hideMobileBreadcrumbs()` | `bool $condition = true` | `true` | Hides `.fi-breadcrumbs` across mobile and tablet widths (`< 1024px`). |
+| `compactMobileSearch()` | `bool $condition = true` | `true` | Collapses global search in the topbar into an icon button below `1024px` that expands into a full-topbar overlay on click. |
+| `showMobileTopbarDate()` | `bool \| Closure $condition = true` | `false` | Displays today's date text immediately to the left of the topbar search trigger below `1024px`. |
+| `mobileTopbarDateFormat()` | `string \| Closure $format` | `'D, d M Y'` | Sets the Carbon `translatedFormat()` format string for the mobile topbar date. |
+| `mobileTopbarDateLocale()` | `string \| Closure \| null $locale` | `null` (`app()->getLocale()`) | Sets the locale used when formatting the mobile topbar date. |
 
 ### Custom Item Array Schema
 
@@ -174,8 +225,9 @@ Each item passed to `bottomNavItems()` or `moreSheetItems()` supports:
 
 - **`< 1024px` (`max-width: 1023px`):**
   - Displays `.fm-mobile-nav-root` (`.fm-bottom-bar` at `z-index: 25`, staying below Filament sidebars at `z-30` and modals/slide-overs at `z-40`/`z-50`) and adds `padding-bottom: 5.5rem` to `.fi-main` so page content clears the fixed bottom bar.
+  - Updates the topbar to show the brand logo on the left (`.fi-topbar-start`), hide the top-right user menu (`.fi-topbar .fi-user-menu`), hide breadcrumbs (`.fi-breadcrumbs`), optionally show today's date text (`.fm-topbar-date`), and collapse global search into a button (`.fm-topbar-search-trigger`) that expands via `html.fm-topbar-search-open` into a collision-free topbar overlay (`z-index: 40`) with full-width search results (`z-index: 45`).
   - Transforms tables containing `tr.fm-mobile-card` into mobile card grids (`1` column at `< 640px`, `2` columns at `640px–1023px`), hiding `visibleFrom('lg' | 'xl' | '2xl')` columns and respecting `sm:fi-visible`, `md:fi-visible`, `sm:fi-hidden`, and `md:fi-hidden`.
-  - Places row bulk-selection checkboxes (`.fi-ta-selection-cell`) in the **top-left corner** of each mobile card, places the "More" action dropdown (`.fi-dropdown` / `.fm-mobile-more-action`) in the **top-right corner** (with `.fm-slot-badge` positioned top-right only when `.fm-mobile-more-action` is absent, otherwise returning to its natural body grid order), and renders up to the top 2 direct record actions as equal-width side-by-side buttons at the card footer (1st outlined, 2nd primary-filled for standard link actions).
+  - Places row bulk-selection checkboxes (`.fi-ta-selection-cell`) in the **top-left corner** of each mobile card, places the "More" action dropdown (`.fi-dropdown` / `.fm-mobile-more-action`) in the **top-right corner** (with `.fm-slot-badge` anchored beside it when present), applies a compact card font scale inside `.fm-mobile-card`, and renders up to the top 2 direct record actions as equal-width side-by-side buttons at the card footer (1st outlined, 2nd primary-filled for standard link actions).
 - **`>= 1024px` (`min-width: 1024px`):**
   - Hides `.fm-mobile-nav-root` completely and keeps Filament's standard desktop table and sidebar layout intact.
 - **"More" Bottom Sheet Structure:**
